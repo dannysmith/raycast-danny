@@ -17,8 +17,19 @@
     {
       "name": "open-dev-project",
       "title": "Open Dev Project",
-      "description": "Opens a recent developer project in Claude Code and Cursor. If the project is on GitHub, it also opens the GitHub repo in the browser. ",
-      "mode": "no-view"
+      "subtitle": "Dev Project Launcher",
+      "description": "Select and open a development project with full workspace setup",
+      "mode": "view"
+    }
+  ],
+  "preferences": [
+    {
+      "name": "devDirectory",
+      "title": "Dev Directory",
+      "description": "The directory containing your development projects (e.g., ~/dev)",
+      "type": "directory",
+      "required": true,
+      "default": "~/dev"
     }
   ],
   "dependencies": {
