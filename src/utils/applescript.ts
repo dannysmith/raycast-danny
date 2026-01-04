@@ -1,10 +1,10 @@
 import { runAppleScript } from '@raycast/utils';
 
 /**
- * Open Ghostty terminal in the project directory with Claude running in left pane
- * and a shell in the right pane
+ * Open Ghostty terminal in the project directory with Claude running in left pane,
+ * a shell in the right pane, then fullscreen it.
  */
-export async function openGhosttyWithClaude(projectPath: string): Promise<void> {
+export async function openGhosttyWithClaudeAndFullscreen(projectPath: string): Promise<void> {
   // Extract the directory name for window title matching
   const dirName = projectPath.split('/').pop() || projectPath;
 
@@ -49,6 +49,11 @@ export async function openGhosttyWithClaude(projectPath: string): Promise<void> 
 
         -- Create split (Cmd+D) - new pane on right gets focus
         keystroke "d" using {command down}
+
+        delay 0.5
+
+        -- Now fullscreen this window
+        click menu item "Toggle Full Screen" of menu "Window" of menu bar 1
       end tell
     end tell
   `;
@@ -93,10 +98,12 @@ export async function fullscreenGhostty(projectPath: string): Promise<void> {
   const dirName = projectPath.split('/').pop() || projectPath;
 
   const script = `
+    -- First, make absolutely sure Ghostty is frontmost
     tell application "Ghostty"
       activate
     end tell
-    delay 0.3
+    delay 0.5
+
     tell application "System Events"
       tell process "Ghostty"
         -- Find the window whose title contains our project directory
@@ -116,13 +123,21 @@ export async function fullscreenGhostty(projectPath: string): Promise<void> {
         if targetWindow is not missing value then
           perform action "AXRaise" of targetWindow
           set frontmost to true
-          delay 0.2
-          try
-            set value of attribute "AXFullScreen" of targetWindow to true
-          on error
-            keystroke "f" using {command down, control down}
-          end try
         end if
+      end tell
+    end tell
+
+    -- Re-activate and wait before menu click
+    tell application "Ghostty"
+      activate
+    end tell
+    delay 0.5
+
+    tell application "System Events"
+      tell process "Ghostty"
+        set frontmost to true
+        delay 0.2
+        click menu item "Toggle Full Screen" of menu "Window" of menu bar 1
       end tell
     end tell
   `;
@@ -164,7 +179,10 @@ export async function fullscreenCursor(projectPath: string): Promise<void> {
           try
             set value of attribute "AXFullScreen" of targetWindow to true
           on error
-            keystroke "f" using {command down, control down}
+            -- Fallback: use menu bar
+            try
+              click menu item "Enter Full Screen" of menu "View" of menu bar 1
+            end try
           end try
         end if
       end tell
@@ -232,7 +250,10 @@ export async function moveChromeToSecondaryAndFullscreen(githubIssuesUrl: string
             try
               set value of attribute "AXFullScreen" of targetWindow to true
             on error
-              keystroke "f" using {command down, control down}
+              -- Fallback: use menu bar
+              try
+                click menu item "Enter Full Screen" of menu "View" of menu bar 1
+              end try
             end try
           end if
         end tell
@@ -245,30 +266,23 @@ export async function moveChromeToSecondaryAndFullscreen(githubIssuesUrl: string
 
 /**
  * Complete workspace setup: open all apps and arrange windows
+ * Each app is fully set up before moving to the next
  */
 export async function setupWorkspace(projectPath: string, githubIssuesUrl: string | null): Promise<void> {
-  // Open Ghostty with Claude first
-  await openGhosttyWithClaude(projectPath);
+  // 1. Ghostty: open, set up claude + split, then fullscreen (all in one)
+  await openGhosttyWithClaudeAndFullscreen(projectPath);
 
-  // Open Cursor
-  await openCursor(projectPath);
-
-  // Open Chrome with GitHub issues if applicable
-  if (githubIssuesUrl) {
-    await openChromeWithUrl(githubIssuesUrl);
-  }
-
-  // Add a small delay before fullscreening
+  // 2. Cursor: open then fullscreen
   await new Promise((resolve) => setTimeout(resolve, 500));
-
-  // Fullscreen apps in order (they'll be in adjacent Spaces)
-  await fullscreenGhostty(projectPath);
-  await new Promise((resolve) => setTimeout(resolve, 300));
+  await openCursor(projectPath);
+  await new Promise((resolve) => setTimeout(resolve, 500));
   await fullscreenCursor(projectPath);
 
-  // If Chrome was opened, try to move to secondary monitor and fullscreen
+  // 3. Chrome: open then move to secondary monitor (if applicable)
   if (githubIssuesUrl) {
-    await new Promise((resolve) => setTimeout(resolve, 300));
+    await new Promise((resolve) => setTimeout(resolve, 500));
+    await openChromeWithUrl(githubIssuesUrl);
+    await new Promise((resolve) => setTimeout(resolve, 500));
     await moveChromeToSecondaryAndFullscreen(githubIssuesUrl);
   }
 }
