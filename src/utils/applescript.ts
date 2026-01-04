@@ -5,6 +5,9 @@ import { runAppleScript } from '@raycast/utils';
  * and a shell in the right pane
  */
 export async function openGhosttyWithClaude(projectPath: string): Promise<void> {
+  // Extract the directory name for window title matching
+  const dirName = projectPath.split('/').pop() || projectPath;
+
   const script = `
     -- Open Ghostty in project directory (macOS requires open command)
     do shell script "open -na Ghostty.app --args --working-directory=" & quoted form of "${projectPath}"
@@ -20,6 +23,22 @@ export async function openGhosttyWithClaude(projectPath: string): Promise<void> 
 
     tell application "System Events"
       tell process "Ghostty"
+        -- Find the window whose title contains our project directory
+        set targetWindow to missing value
+        repeat with w in windows
+          if name of w contains "${dirName}" then
+            set targetWindow to w
+            exit repeat
+          end if
+        end repeat
+
+        -- If we found the right window, focus it
+        if targetWindow is not missing value then
+          perform action "AXRaise" of targetWindow
+          set frontmost to true
+          delay 0.2
+        end if
+
         -- Type claude command (runs in left/only pane)
         keystroke "claude"
         delay 0.1
@@ -53,12 +72,13 @@ export async function openCursor(projectPath: string): Promise<void> {
 }
 
 /**
- * Open URL in Chrome and optionally move to secondary monitor
+ * Open URL in a new Chrome window
  */
 export async function openChromeWithUrl(url: string): Promise<void> {
   const script = `
     tell application "Google Chrome"
-      open location "${url}"
+      make new window
+      set URL of active tab of front window to "${url}"
       activate
     end tell
   `;
@@ -69,7 +89,9 @@ export async function openChromeWithUrl(url: string): Promise<void> {
 /**
  * Fullscreen Ghostty on main monitor
  */
-export async function fullscreenGhostty(): Promise<void> {
+export async function fullscreenGhostty(projectPath: string): Promise<void> {
+  const dirName = projectPath.split('/').pop() || projectPath;
+
   const script = `
     tell application "Ghostty"
       activate
@@ -77,12 +99,30 @@ export async function fullscreenGhostty(): Promise<void> {
     delay 0.3
     tell application "System Events"
       tell process "Ghostty"
-        try
-          set value of attribute "AXFullScreen" of window 1 to true
-        on error
-          -- Fallback: use keyboard shortcut
-          keystroke "f" using {command down, control down}
-        end try
+        -- Find the window whose title contains our project directory
+        set targetWindow to missing value
+        repeat with w in windows
+          if name of w contains "${dirName}" then
+            set targetWindow to w
+            exit repeat
+          end if
+        end repeat
+
+        -- Fallback to window 1 if we couldn't find by title
+        if targetWindow is missing value and (count of windows) > 0 then
+          set targetWindow to window 1
+        end if
+
+        if targetWindow is not missing value then
+          perform action "AXRaise" of targetWindow
+          set frontmost to true
+          delay 0.2
+          try
+            set value of attribute "AXFullScreen" of targetWindow to true
+          on error
+            keystroke "f" using {command down, control down}
+          end try
+        end if
       end tell
     end tell
   `;
@@ -93,7 +133,9 @@ export async function fullscreenGhostty(): Promise<void> {
 /**
  * Fullscreen Cursor on main monitor
  */
-export async function fullscreenCursor(): Promise<void> {
+export async function fullscreenCursor(projectPath: string): Promise<void> {
+  const dirName = projectPath.split('/').pop() || projectPath;
+
   const script = `
     tell application "Cursor"
       activate
@@ -101,12 +143,30 @@ export async function fullscreenCursor(): Promise<void> {
     delay 0.3
     tell application "System Events"
       tell process "Cursor"
-        try
-          set value of attribute "AXFullScreen" of window 1 to true
-        on error
-          -- Fallback: use keyboard shortcut
-          keystroke "f" using {command down, control down}
-        end try
+        -- Find the window whose title contains our project directory
+        set targetWindow to missing value
+        repeat with w in windows
+          if name of w contains "${dirName}" then
+            set targetWindow to w
+            exit repeat
+          end if
+        end repeat
+
+        -- Fallback to window 1 if we couldn't find by title
+        if targetWindow is missing value and (count of windows) > 0 then
+          set targetWindow to window 1
+        end if
+
+        if targetWindow is not missing value then
+          perform action "AXRaise" of targetWindow
+          set frontmost to true
+          delay 0.2
+          try
+            set value of attribute "AXFullScreen" of targetWindow to true
+          on error
+            keystroke "f" using {command down, control down}
+          end try
+        end if
       end tell
     end tell
   `;
@@ -117,7 +177,11 @@ export async function fullscreenCursor(): Promise<void> {
 /**
  * Check if a secondary monitor exists and move Chrome to it before fullscreening
  */
-export async function moveChromToSecondaryAndFullscreen(): Promise<void> {
+export async function moveChromeToSecondaryAndFullscreen(githubIssuesUrl: string): Promise<void> {
+  // Extract repo name from URL for window matching (e.g., "owner/repo" from "https://github.com/owner/repo/issues")
+  const repoMatch = githubIssuesUrl.match(/github\.com\/([^/]+\/[^/]+)/);
+  const repoName = repoMatch ? repoMatch[1] : 'github.com';
+
   const script = `
     -- Get the primary display bounds
     tell application "Finder"
@@ -144,14 +208,33 @@ export async function moveChromToSecondaryAndFullscreen(): Promise<void> {
       delay 0.3
       tell application "System Events"
         tell process "Google Chrome"
-          -- Move window to secondary monitor
-          set position of window 1 to {primaryWidth + 100, 100}
-          delay 0.3
-          try
-            set value of attribute "AXFullScreen" of window 1 to true
-          on error
-            keystroke "f" using {command down, control down}
-          end try
+          -- Find the window whose title contains our repo name
+          set targetWindow to missing value
+          repeat with w in windows
+            if name of w contains "${repoName}" then
+              set targetWindow to w
+              exit repeat
+            end if
+          end repeat
+
+          -- Fallback to window 1 if we couldn't find by title
+          if targetWindow is missing value and (count of windows) > 0 then
+            set targetWindow to window 1
+          end if
+
+          if targetWindow is not missing value then
+            perform action "AXRaise" of targetWindow
+            set frontmost to true
+            delay 0.2
+            -- Move window to secondary monitor
+            set position of targetWindow to {primaryWidth + 100, 100}
+            delay 0.3
+            try
+              set value of attribute "AXFullScreen" of targetWindow to true
+            on error
+              keystroke "f" using {command down, control down}
+            end try
+          end if
         end tell
       end tell
     end if
@@ -179,13 +262,13 @@ export async function setupWorkspace(projectPath: string, githubIssuesUrl: strin
   await new Promise((resolve) => setTimeout(resolve, 500));
 
   // Fullscreen apps in order (they'll be in adjacent Spaces)
-  await fullscreenGhostty();
+  await fullscreenGhostty(projectPath);
   await new Promise((resolve) => setTimeout(resolve, 300));
-  await fullscreenCursor();
+  await fullscreenCursor(projectPath);
 
   // If Chrome was opened, try to move to secondary monitor and fullscreen
   if (githubIssuesUrl) {
     await new Promise((resolve) => setTimeout(resolve, 300));
-    await moveChromToSecondaryAndFullscreen();
+    await moveChromeToSecondaryAndFullscreen(githubIssuesUrl);
   }
 }
