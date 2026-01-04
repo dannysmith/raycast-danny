@@ -47,7 +47,7 @@ if not ghosttyRunning then
 end if
 
 tell application "Ghostty" to activate
-delay 0.3
+delay 1.0
 
 tell application "System Events"
 	keystroke "n" using command down
