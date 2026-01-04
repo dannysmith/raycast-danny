@@ -1,74 +1,64 @@
-import { runAppleScript } from '@raycast/utils';
-import { exec } from 'child_process';
-import { promisify } from 'util';
+import { spawn } from 'child_process';
 
-const execAsync = promisify(exec);
-
-function escapeForShell(str: string): string {
-  return str.replace(/'/g, "'\\''");
-}
-
-function escapeAppleScript(str: string): string {
+function escapeForAppleScript(str: string): string {
   return str.replace(/\\/g, '\\\\').replace(/"/g, '\\"');
 }
 
-/**
- * Fullscreen Cursor window for the given project.
- */
-async function fullscreenCursor(projectPath: string): Promise<void> {
-  const dirName = escapeAppleScript(projectPath.split('/').pop() || projectPath);
+function runAppleScript(script: string): Promise<void> {
+  return new Promise((resolve, reject) => {
+    const proc = spawn('osascript', ['-']);
+    proc.stdin.write(script);
+    proc.stdin.end();
 
-  const script = `
-    tell application "Cursor"
-      activate
-    end tell
-    delay 0.2
+    let stderr = '';
+    proc.stderr.on('data', (data) => {
+      stderr += data.toString();
+    });
 
-    tell application "System Events"
-      tell process "Cursor"
-        set targetWindow to missing value
-        repeat with w in windows
-          if name of w contains "${dirName}" then
-            set targetWindow to w
-            exit repeat
-          end if
-        end repeat
-
-        if targetWindow is missing value and (count of windows) > 0 then
-          set targetWindow to window 1
-        end if
-
-        if targetWindow is not missing value then
-          try
-            set value of attribute "AXFullScreen" of targetWindow to true
-          end try
-        end if
-      end tell
-    end tell
-  `;
-
-  await runAppleScript(script);
+    proc.on('close', (code) => {
+      if (code === 0) {
+        resolve();
+      } else {
+        reject(new Error(`AppleScript failed: ${stderr}`));
+      }
+    });
+  });
 }
 
 /**
- * Complete workspace setup: Ghostty (fullscreen), Cursor (fullscreen), browser with GitHub issues.
+ * Setup workspace by automating Ghostty with AppleScript keystrokes.
+ * Mimics manual workflow: Cmd+N for new window, cd + claude, Cmd+D to split, cursor + open github
  */
 export async function setupWorkspace(projectPath: string, githubIssuesUrl: string | null): Promise<void> {
-  const safePath = escapeForShell(projectPath);
+  const safePath = escapeForAppleScript(projectPath);
+  const safeGithubUrl = githubIssuesUrl ? escapeForAppleScript(githubIssuesUrl) : '';
 
-  // Launch all three in parallel
-  const promises: Promise<unknown>[] = [
-    execAsync(`open -na Ghostty.app --args --fullscreen --working-directory='${safePath}'`),
-    execAsync(`cursor -n '${safePath}'`),
-  ];
+  // Build the second pane command: cursor and optionally open GitHub
+  // Quotes need to be escaped for AppleScript strings
+  const secondPaneCmd = githubIssuesUrl ? `cursor . && open ${safeGithubUrl}` : 'cursor .';
 
-  if (githubIssuesUrl) {
-    promises.push(execAsync(`open '${escapeForShell(githubIssuesUrl)}'`));
-  }
+  const script = `tell application "System Events"
+	set ghosttyRunning to (name of processes) contains "Ghostty"
+end tell
 
-  await Promise.all(promises);
+if not ghosttyRunning then
+	do shell script "open -na Ghostty.app --args --fullscreen"
+	delay 1.5
+end if
 
-  // Fullscreen Cursor after it's had time to open
-  await new Promise((resolve) => setTimeout(resolve, 500));
-  await fullscreenCursor(projectPath);
+tell application "Ghostty" to activate
+delay 0.3
+
+tell application "System Events"
+	keystroke "n" using command down
+	delay 0.9
+	keystroke "cd ${safePath} && claude\\n"
+	delay 0.5
+	keystroke "d" using command down
+	delay 0.5
+	keystroke "${secondPaneCmd}\\n"
+end tell`;
+
+  console.log('Script being sent:\n', script);
+  await runAppleScript(script);
 }
